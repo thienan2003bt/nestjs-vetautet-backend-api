@@ -14,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import {
   cpSync,
   createReadStream,
@@ -25,16 +26,17 @@ import {
   statSync,
 } from 'fs';
 import path from 'path';
+import { MyLogger } from '../logger/my.logger.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { LoginUserDto } from './dto/login-user.dto.js';
 import { RegisterUserDto } from './dto/register-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { storage } from './oss.js';
 import { UserService } from './user.service.js';
-import type { Response } from 'express';
 
 @Controller('user')
 export class UserController {
+  private readonly logger = new MyLogger();
   constructor(private readonly userService: UserService) {}
 
   @Post('register')
