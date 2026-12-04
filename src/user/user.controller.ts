@@ -7,10 +7,23 @@ import {
   Param,
   Patch,
   Post,
+  Query,
+  Res,
   UploadedFile,
+  UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  cpSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'fs';
 import path from 'path';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { LoginUserDto } from './dto/login-user.dto.js';
@@ -18,6 +31,7 @@ import { RegisterUserDto } from './dto/register-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { storage } from './oss.js';
 import { UserService } from './user.service.js';
+import type { Response } from 'express';
 
 @Controller('user')
 export class UserController {
@@ -31,6 +45,55 @@ export class UserController {
   @Post('login')
   login(@Body() loginUserDto: LoginUserDto) {
     return this.userService.login(loginUserDto);
+  }
+
+  @Get('merge/file')
+  mergeFile(@Query('filename') filename: string, @Res() res: Response) {
+    const nameDirectory = path.join('./uploads/', filename);
+    const files = readdirSync(nameDirectory);
+    let startPosition = 0;
+    files.map((file) => {
+      const filePath = path.join(nameDirectory, file);
+
+      const streamFile = createReadStream(filePath);
+      streamFile.pipe(
+        createWriteStream(path.join('./uploads/large-file', filename), {
+          start: startPosition,
+        }).on('finish', () => {
+          rmSync(filePath, { force: true });
+        }),
+      );
+      startPosition += statSync(filePath).size;
+    });
+
+    return res.json({
+      link: 'http://localhost:3000/uploads/large-file/' + filename,
+      filename: filename,
+    });
+  }
+
+  @Post('upload/large-file')
+  @Post('upload/avatar')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      dest: './uploads/large-file',
+    }),
+  )
+  uploadLargeFile(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body() body: { name: string },
+  ) {
+    const fileName = body.name.match(/[^.]+$/)?.[1] ?? body.name;
+    const nameDirectory = path.join('./uploads/chunks-', fileName);
+
+    if (!existsSync(nameDirectory)) {
+      mkdirSync(nameDirectory, { recursive: true });
+    }
+    cpSync(files[0].path, path.join(nameDirectory, body.name));
+
+    rmSync(files[0].path, { force: true });
+
+    return files.map((file) => file.path);
   }
 
   @Post('upload/avatar')
